@@ -43,12 +43,15 @@ const NAME: &str = "Arke Picker";
 const WINDOW_CLASS: &str = "ArkePickerWindow";
 /// A double click in Arke's file list, at the point in wParam and lParam.
 const WM_DOUBLE_CLICK: u32 = WM_APP + 3;
+/// Esc was pressed in Arke; wParam is 1 if it belongs to Arke, as it goes to a text field there.
+const WM_ESC: u32 = WM_APP + 4;
 /// Marks the clicks this program passes on to Arke itself.
 const PASSED_ON: usize = 0x4152_4B50;
 const TICK: usize = 1;
 const RETURN: usize = 2;
 const RETURN_CHECKS: u32 = 8;
 const ENTER_KEY: i32 = 1;
+const ESC_KEY: i32 = 2;
 const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 
 #[derive(Clone, Copy, PartialEq)]
@@ -117,6 +120,7 @@ thread_local! {
     /// The program to go back to after a pick, and how many more times to check on that.
     static RETURN_TO: Cell<(HWND, u32)> = const { Cell::new((null_mut(), 0)) };
     static ENTER_ON: Cell<bool> = const { Cell::new(false) };
+    static ESC_ON: Cell<bool> = const { Cell::new(false) };
     static HOOKS: Cell<(HWINEVENTHOOK, HHOOK)> = const { Cell::new((null_mut(), null_mut())) };
     static LAST_CLICK: Cell<(u32, i32, i32)> = const { Cell::new((0, 0, 0)) };
     static SWALLOW_UP: Cell<bool> = const { Cell::new(false) };
@@ -242,6 +246,7 @@ unsafe extern "system" fn on_window_event(_: HWINEVENTHOOK, event: u32, h: HWND,
             } else {
                 bar::hide();
                 set_enter_key(false);
+                set_esc_key(false);
             }
         }
         _ => {}
@@ -464,6 +469,7 @@ unsafe fn end_session() {
         UnhookWindowsHookEx(mouse);
     }
     set_enter_key(false);
+    set_esc_key(false);
     bar::hide();
     HIDDEN.store(0, Ordering::Relaxed);
     SESSION.set(None);
@@ -542,6 +548,8 @@ fn is_dir(path: &str) -> bool {
 unsafe fn refresh() {
     let Some(s) = session() else { return };
     let view = arke::view(MAIN.get()).filter(|v| v.window as HWND == s.arke).unwrap_or(s.view.clone());
+    // Arke's own menus and rename box close with Esc too.
+    set_esc_key(s.phase == Phase::Picking && GetForegroundWindow() == s.arke && !view.renaming && !arke::popup_open());
     if s.windows.kind == Kind::Save {
         // Clicking a file in a Save box takes over its name.
         let one = match view.selection.as_slice() {
@@ -627,6 +635,7 @@ unsafe fn accept_in(view: arke::View) {
                 }
             }
             set_enter_key(false);
+            set_esc_key(false);
             // The box looks at every file in a long list before it closes.
             change(|s| s.patience = Duration::from_millis(3000 + answer.len() as u64 / 10));
             enter_phase(Phase::Closing);
@@ -656,6 +665,58 @@ unsafe fn set_enter_key(on: bool) {
             UnregisterHotKey(MAIN.get(), ENTER_KEY);
             ENTER_ON.set(false);
         }
+    }
+}
+
+/// Esc in Arke closes the box, as it would have in Windows' own.
+unsafe fn set_esc_key(on: bool) {
+    if on != ESC_ON.get() {
+        if on {
+            ESC_ON.set(RegisterHotKey(MAIN.get(), ESC_KEY, MOD_NOREPEAT, VK_ESCAPE as u32) != 0);
+        } else {
+            UnregisterHotKey(MAIN.get(), ESC_KEY);
+            ESC_ON.set(false);
+        }
+    }
+}
+
+/// Finds out who Esc was meant for. On a thread of its own, as Arke can take a moment to say.
+unsafe fn ask_about_esc() {
+    let Some(s) = session().filter(|s| s.phase == Phase::Picking) else { return };
+    let (main, arke) = (MAIN.get() as usize, s.arke as usize);
+    std::thread::spawn(move || {
+        let typing = pointed::typing_in(process_of(arke as HWND));
+        PostMessageW(main as HWND, WM_ESC, typing as usize, arke as isize);
+    });
+}
+
+/// Clears Arke's search box, path bar and the like, or else cancels.
+unsafe fn follow_esc(typing: bool, arke: HWND) {
+    if !session().is_some_and(|s| s.phase == Phase::Picking && s.arke == arke) {
+        return;
+    }
+    if typing {
+        // Posted, so it doesn't come back here as the hotkey.
+        PostMessageW(arke, WM_KEYDOWN, VK_ESCAPE as usize, 0x0001_0001);
+        PostMessageW(arke, WM_KEYUP, VK_ESCAPE as usize, 0xC001_0001);
+    } else {
+        cancel();
+    }
+}
+
+/// Cancel in the bar: takes back "Replace it?", or else closes the box.
+unsafe fn cancel() {
+    let Some(s) = session().filter(|s| s.phase == Phase::Picking) else { return };
+    if s.replacing.is_some() {
+        change(|s| s.replacing = None);
+        refresh();
+        bar::focus_name();
+    } else {
+        set_enter_key(false);
+        set_esc_key(false);
+        bar::hide();
+        s.windows.cancel();
+        enter_phase(Phase::Closing);
     }
 }
 
@@ -902,7 +963,9 @@ unsafe extern "system" fn window_proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -
         WM_COPYDATA => return arke::on_copydata(l),
         WM_TIMER if w == RETURN => check_return(),
         WM_TIMER => tick(),
+        WM_HOTKEY if w == ESC_KEY as usize => ask_about_esc(),
         WM_HOTKEY => accept(),
+        WM_ESC => follow_esc(w == 1, l as HWND),
         WM_DOUBLE_CLICK => {
             let at = POINT { x: w as i32, y: l as i32 };
             change(|s| s.clicked = Some(Click { at, since: Instant::now(), under: pointed::ask(at.x, at.y) }));
@@ -910,18 +973,8 @@ unsafe extern "system" fn window_proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -
         bar::WM_BAR if w == Button::Ok as usize => accept(),
         bar::WM_BAR if w == Button::Types as usize => show_types(),
         bar::WM_BAR if w == Button::Windows as usize => give_up(),
-        bar::WM_BAR => {
-            let picking = session().filter(|s| s.phase == Phase::Picking);
-            if picking.as_ref().is_some_and(|s| s.replacing.is_some()) {
-                change(|s| s.replacing = None);
-                refresh();
-                bar::focus_name();
-            } else if let Some(s) = picking {
-                bar::hide();
-                s.windows.cancel();
-                enter_phase(Phase::Closing);
-            }
-        }
+        bar::WM_BAR => cancel(),
+
         WM_DESTROY => {
             if session().is_some() {
                 give_up();
