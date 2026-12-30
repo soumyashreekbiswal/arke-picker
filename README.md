@@ -12,15 +12,43 @@ If it breaks for you, open an issue and tell me which app you were using.
 
 ## Setup
 
-There's no download yet, so you have to build it. You need [Rust](https://rustup.rs).
+You need Windows 11 and [Arke](https://github.com/Koimsurai/Arke) installed first. Then get `arke-picker.exe` in one of these two ways.
 
-```
-cargo build --release
-```
+### Option 1: Build it yourself
 
-Copy `target\release\arke-picker.exe` into the folder where `arke.exe` is and open it. From then on it starts by itself when you sign in.
+Good if you'd rather not run an exe from someone you don't know.
 
-To turn it off, open it again and it'll ask. After that you can just delete the exe.
+1. Install [Rust](https://rustup.rs) with the default options. If it asks to install Microsoft's C++ Build Tools, say yes, Rust needs them on Windows.
+2. On this page, click **Code**, then **Download ZIP**, and extract it.
+3. Open the extracted folder (the one with `Cargo.toml` in it), right-click an empty spot and choose **Open in Terminal**.
+4. Run this and wait for it to finish:
+
+   ```
+   cargo build --release
+   ```
+
+5. Your `arke-picker.exe` is now in the `target\release` folder.
+
+I've only built it on my own PC. If it doesn't build on yours, use option 2 and open an issue with the error.
+
+### Option 2: Download the exe
+
+Good if you don't want to install Rust. It's the same file I run on my PC.
+
+1. Go to the [latest release](https://github.com/soumyashreekbiswal/arke-picker/releases/latest).
+2. Under **Assets**, download `arke-picker.exe`.
+
+The exe isn't signed, so Windows may show "Windows protected your PC" when you open it. If you're fine with running it, click **More info**, then **Run anyway**. If not, use option 1.
+
+### Turn it on
+
+1. Put `arke-picker.exe` in the folder where `arke.exe` is.
+2. Open it once. A message tells you it's on.
+3. Try it: open Notepad, press Ctrl+Shift+S, and Arke should come up instead of the Windows box.
+
+From then on it starts by itself when you sign in.
+
+To turn it off, open `arke-picker.exe` again and it'll ask. After that you can just delete it.
 
 ## What works
 
