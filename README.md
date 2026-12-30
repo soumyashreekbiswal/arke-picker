@@ -1,6 +1,6 @@
 # arke-picker
 
-I wanted Open and Save boxes to use [Arke](https://github.com/Koimsurai/Arke) by [@Koimsurai](https://github.com/Koimsurai) instead of the plain Windows ones, so I made this. It isn't part of Arke, just a small program that runs next to it.
+I wanted Open and Save boxes to use [Arke](https://github.com/Koimsurai/Arke) by [@Koimsurai](https://github.com/Koimsurai) instead of the plain Windows ones, so I made this. The idea came from [this issue](https://github.com/Koimsurai/Arke/issues/35), where people were asking for the same thing. It isn't part of Arke, just a small program that runs next to it.
 
 ![Arke open in place of a Save box, with a bar at the bottom for the file name, file type and buttons](preview.png)
 
