@@ -6,7 +6,7 @@ I wanted Open and Save boxes to use [Arke](https://github.com/Koimsurai/Arke) in
 
 When an app asks you to open or save something, Arke opens at the same folder with a bar along the bottom. Pick your file or type a name, press the button, and you're back in the app.
 
-It's still rough. If it breaks for you, open an issue and tell me which app you were using.
+If it breaks for you, open an issue and tell me which app you were using.
 
 ## Setup
 
