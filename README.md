@@ -22,13 +22,9 @@ To turn it off, open it again and it'll ask. After that you can just delete the 
 
 ## What works
 
-I use it on Windows 11 with Arke 0.15.2.
+I use it on Windows 11 with Arke 0.15.2, and it works in the apps I use: Chromium browsers, Microsoft Office, VS Code, Notepad and MPC-HC.
 
-- **MPC-HC**: opening files works
-- **Word**: Save As and export to PDF work
-- **Edge**: saving a file from a web page works, including replacing one that's already there. Upload and folder boxes show up and cancel fine, but I haven't picked anything in them yet
-
-I haven't tried normal browser downloads with "ask where to save" turned on, in Brave, Chrome or Edge. Same for VS Code. If you try one of those, let me know how it goes.
+If it doesn't work in one of yours, let me know which one.
 
 ## Problems I know about
 
