@@ -6,6 +6,8 @@ I wanted Open and Save boxes to use [Arke](https://github.com/Koimsurai/Arke) by
 
 When an app asks you to open or save something, Arke opens at the same folder with a bar along the bottom. Pick your file or type a name, press the button, and you're back in the app.
 
+It's also really light. On my PC it sits at about 3 MB of memory in Task Manager and uses no CPU while it waits.
+
 If it breaks for you, open an issue and tell me which app you were using.
 
 ## Setup
@@ -24,7 +26,9 @@ To turn it off, open it again and it'll ask. After that you can just delete the 
 
 I use it on Windows 11 with Arke 0.15.2, and it works in the apps I use: Chromium browsers, Microsoft Office, VS Code, Notepad and MPC-HC.
 
-If it doesn't work in one of yours, let me know which one.
+I've tested opening one or many files, saving, replacing a file that's already there, picking folders and cancelling. I also checked that pressing Esc while you're searching or renaming something in Arke doesn't close the box on you.
+
+If something does go wrong, you get the normal Windows box back, and you can turn the whole thing off whenever you want. If it doesn't work in one of your apps, let me know which one.
 
 ## Problems I know about
 
