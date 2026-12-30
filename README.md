@@ -28,7 +28,6 @@ If it doesn't work in one of yours, let me know which one.
 
 ## Problems I know about
 
-- Esc doesn't close an Open box, you have to click Cancel
 - Apps running as administrator still get the normal Windows box
 - So do apps with very old file boxes, or their own save screen like the full-page one in Word
 
@@ -38,7 +37,7 @@ If you need something that's only in the original box, click **Windows box** on 
 
 The Windows box is still there, you just can't see it. The program makes it transparent and opens the same folder in Arke through its `--api`. When you pick a file, it puts the path into the hidden box and presses the button, so the app gets the file from Windows like it always does. Nothing gets injected into other apps, and if something fails the normal box shows up again.
 
-While a box is open it also listens for double clicks and Enter in Arke, so they pick the file instead of opening it. It adds a scheduled task called "Arke Picker" so it can start when you sign in. It doesn't connect to the internet.
+While a box is open it also listens for double clicks, Enter and Esc in Arke, so they pick the file or cancel instead of doing what they normally do there. It adds a scheduled task called "Arke Picker" so it can start when you sign in. It doesn't connect to the internet.
 
 To try it without a real app, `examples/testdlg.rs` opens a test box:
 
