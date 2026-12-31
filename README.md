@@ -50,6 +50,16 @@ From then on it starts by itself when you sign in.
 
 To turn it off, open `arke-picker.exe` again and it'll ask. After that you can just delete it.
 
+### Update
+
+It doesn't update itself. To move to a newer version:
+
+1. Open the `arke-picker.exe` you have now and say yes when it asks to switch off. Windows won't let you replace it while it's running.
+2. Replace it with the new `arke-picker.exe`.
+3. Open the new one once to turn it back on.
+
+There are no settings to move over.
+
 ## What works
 
 I use it on Windows 11 with Arke 0.15.2, and it works in the apps I use: Chromium browsers, Microsoft Office, VS Code, Notepad and MPC-HC.
