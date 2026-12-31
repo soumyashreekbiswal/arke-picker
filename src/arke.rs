@@ -90,8 +90,9 @@ pub fn start(exe: &str, folder: &str) -> bool {
     std::process::Command::new(exe).args(["--api", &request]).stdin(none()).stdout(none()).stderr(none()).spawn().is_ok()
 }
 
-pub unsafe fn close_tab(me: HWND) {
-    ask(me, json!({"v": 1, "cmd": "run", "id": "close_tab"}));
+/// Runs one of Arke's own commands, which leaves its window where it is.
+pub unsafe fn run(me: HWND, command: &str) {
+    ask(me, json!({"v": 1, "cmd": "run", "id": command}));
 }
 
 /// Arke's program file, if it is running (it stays in the background with no window open).

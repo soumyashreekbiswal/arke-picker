@@ -463,11 +463,37 @@ unsafe fn set_state(hover: Option<Button>, down: Option<Button>) {
     }
 }
 
-/// Enter and Esc in the bar. True if the key was one of those.
+/// Where the word before the caret starts, with the spaces and dots after it.
+fn word_start(text: &[u16], caret: usize) -> usize {
+    let is_gap = |c: u16| c < 128 && !(c as u8).is_ascii_alphanumeric() && c != b'_' as u16;
+    let before = &text[..caret.min(text.len())];
+    let word = before.iter().rposition(|&c| !is_gap(c)).map_or(0, |last| last + 1);
+    before[..word].iter().rposition(|&c| is_gap(c)).map_or(0, |gap| gap + 1)
+}
+
+/// Deletes what is selected in the name field, or else the word before the caret.
+unsafe fn delete_word() {
+    let edit = edit();
+    let (mut start, mut end) = (0u32, 0u32);
+    SendMessageW(edit, EM_GETSEL, &mut start as *mut u32 as usize, &mut end as *mut u32 as isize);
+    if start == end {
+        let text: Vec<u16> = name().encode_utf16().collect();
+        SendMessageW(edit, EM_SETSEL, word_start(&text, end as usize), end as isize);
+    }
+    SendMessageW(edit, EM_REPLACESEL, 1, wide("").as_ptr() as isize);
+}
+
+/// Enter and Esc in the bar, and what Windows' plain text field leaves out: Ctrl+A and
+/// Ctrl+Backspace. True if the key was one of those.
 pub unsafe fn key(vk: usize) -> bool {
+    let ctrl = GetKeyState(VK_CONTROL as i32) < 0 && GetKeyState(VK_MENU as i32) >= 0;
     match vk as u16 {
-        VK_RETURN if with(|ui| ui.look.ready) == Some(true) => press(Button::Ok),
-        VK_RETURN => {}
+        VK_A if ctrl => {
+            SendMessageW(edit(), EM_SETSEL, 0, -1);
+        }
+        VK_BACK if ctrl => delete_word(),
+        // Also when the button isn't lit: that can lag behind a name that was typed fast.
+        VK_RETURN => press(Button::Ok),
         VK_ESCAPE => press(Button::Cancel),
         _ => return false,
     }
@@ -526,5 +552,23 @@ unsafe extern "system" fn window_proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -
             0
         }
         _ => DefWindowProcW(h, msg, w, l),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn finds_the_word_to_delete() {
+        let start = |text: &str| word_start(&text.encode_utf16().collect::<Vec<_>>(), text.encode_utf16().count());
+        assert_eq!(start("my holiday photo"), 11);
+        assert_eq!(start("my holiday "), 3);
+        assert_eq!(start("report_v2.jpeg"), 10);
+        assert_eq!(start("RÃ©sumÃ©"), 0);
+        assert_eq!(start("..."), 0);
+        assert_eq!(start(""), 0);
+        // Only what is before the caret.
+        assert_eq!(word_start(&"one two".encode_utf16().collect::<Vec<_>>(), 3), 0);
     }
 }

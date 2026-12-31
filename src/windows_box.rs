@@ -27,6 +27,11 @@ pub struct WindowsBox {
 }
 
 impl WindowsBox {
+    #[cfg(test)]
+    pub fn none() -> Self {
+        Self { window: null_mut(), kind: Kind::Save, owner: null_mut(), name: null_mut() }
+    }
+
     /// Recognises the box by its parts. None for message boxes and old-style file boxes.
     pub unsafe fn recognise(h: HWND) -> Option<Self> {
         if h.is_null() || class_of(h) != "#32770" {
@@ -76,8 +81,14 @@ impl WindowsBox {
         text_of(self.name)
     }
 
-    pub unsafe fn set_file_name(&self, name: &str) {
-        set_text(self.name, name);
+    pub unsafe fn set_file_name(&self, name: &str) -> bool {
+        let there = set_text(self.name, name);
+        if there && self.kind == Kind::Save {
+            // As after typing. A box that saves an open file under another name otherwise doesn't
+            // notice the name, and saves over the open file.
+            tell_of(GetParent(self.name), &[CBN_EDITUPDATE, CBN_EDITCHANGE]);
+        }
+        there
     }
 
     /// The box's own wording for its main button: "Open", "Save", "Select Folder", "Upload"...
@@ -127,15 +138,12 @@ impl WindowsBox {
         let Some(list) = self.types_list() else { return };
         send(list, CB_SETCURSEL, index, 0);
         // The box only acts on the change when told, as it is after a click in the list.
-        for code in [CBN_SELCHANGE, CBN_SELENDOK, CBN_CLOSEUP] {
-            let id = GetDlgCtrlID(list) as usize & 0xFFFF;
-            send(GetParent(list), WM_COMMAND, id | (code as usize) << 16, list as isize);
-        }
+        tell_of(list, &[CBN_SELCHANGE, CBN_SELENDOK, CBN_CLOSEUP]);
     }
 
     /// Fills in the answer and presses the box's main button.
     pub unsafe fn accept(&self, answer: &str) -> bool {
-        set_text(self.name, answer) && self.press(IDOK)
+        self.set_file_name(answer) && self.press(IDOK)
     }
 
     pub unsafe fn cancel(&self) {
@@ -164,6 +172,14 @@ impl WindowsBox {
     }
 }
 
+/// Tells the box what happened to one of its lists.
+unsafe fn tell_of(list: HWND, events: &[u32]) {
+    for &event in events {
+        let id = GetDlgCtrlID(list) as usize & 0xFFFF;
+        send(GetParent(list), WM_COMMAND, id | (event as usize) << 16, list as isize);
+    }
+}
+
 /// Draws a window fully transparent.
 pub unsafe fn make_invisible(h: HWND) -> bool {
     let style = GetWindowLongPtrW(h, GWL_EXSTYLE);
@@ -177,6 +193,27 @@ pub unsafe fn make_visible(h: HWND) {
     SetWindowLongPtrW(h, GWL_EXSTYLE, style & !((WS_EX_LAYERED | WS_EX_TRANSPARENT) as isize));
 }
 
+const BARELY: u8 = 254;
+
+/// Draws a window very slightly see-through, which can't be told by eye. False if it was left alone.
+pub unsafe fn make_see_through(h: HWND) -> bool {
+    let style = GetWindowLongPtrW(h, GWL_EXSTYLE);
+    if style & WS_EX_LAYERED as isize != 0 {
+        return false;
+    }
+    SetWindowLongPtrW(h, GWL_EXSTYLE, style | WS_EX_LAYERED as isize);
+    SetLayeredWindowAttributes(h, 0, BARELY, LWA_ALPHA) != 0
+}
+
+/// Undoes that, and nothing else.
+pub unsafe fn make_solid(h: HWND) {
+    let (mut alpha, mut flags) = (0, 0);
+    let style = GetWindowLongPtrW(h, GWL_EXSTYLE);
+    if style & WS_EX_LAYERED as isize != 0 && GetLayeredWindowAttributes(h, null_mut(), &mut alpha, &mut flags) != 0 && (alpha, flags) == (BARELY, LWA_ALPHA) {
+        SetWindowLongPtrW(h, GWL_EXSTYLE, style & !(WS_EX_LAYERED as isize));
+    }
+}
+
 /// The extension a file type stands for: "txt" for "Text files (*.txt)", none for "All files (*.*)".
 pub fn extension_of(file_type: &str) -> Option<String> {
     let after = &file_type[file_type.find("*.")? + 2..];
@@ -186,6 +223,9 @@ pub fn extension_of(file_type: &str) -> Option<String> {
 
 /// Shows any box left invisible by an earlier run that was ended the hard way.
 pub unsafe fn recover() {
+    if let Some(arke) = crate::arke::window() {
+        make_solid(arke);
+    }
     let class = wide("#32770");
     let mut h = FindWindowExW(null_mut(), null_mut(), class.as_ptr(), std::ptr::null());
     while !h.is_null() {
