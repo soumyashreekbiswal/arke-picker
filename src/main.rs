@@ -11,11 +11,13 @@
 
 mod arke;
 mod bar;
+mod i18n;
 mod pointed;
 mod win;
 mod windows_box;
 
 use bar::{Button, Look};
+use i18n::Key;
 use pointed::{Focus, Pointed};
 use std::{
     cell::{Cell, RefCell},
@@ -954,17 +956,19 @@ fn choice(kind: Kind, view: &arke::View, typed: &str, takes_many: bool, is_dir: 
         Kind::Folder => match (picked.as_slice(), &view.folder) {
             ([one], _) if is_dir(one) => Choice::Answer(one.clone(), file_name(one)),
             (_, Some(folder)) => Choice::Answer(folder.clone(), file_name(folder)),
-            _ => Choice::Nothing("Open or select a folder"),
+            _ => Choice::Nothing(i18n::tr(Key::HintOpenFolder)),
         },
         Kind::Open => match picked.as_slice() {
-            [] => Choice::Nothing("Select a file"),
+            [] => Choice::Nothing(i18n::tr(Key::HintSelectFile)),
             [one] if is_dir(one) => Choice::GoInto(one.clone(), file_name(one)),
             [one] => Choice::Answer(one.clone(), file_name(one)),
-            _ if !takes_many => Choice::Nothing("Select only one file"),
-            many if many.iter().any(|p| is_dir(p)) => Choice::Nothing("Select only files"),
+            _ if !takes_many => Choice::Nothing(i18n::tr(Key::HintSelectOneFile)),
+            many if many.iter().any(|p| is_dir(p)) => Choice::Nothing(i18n::tr(Key::HintSelectFilesOnly)),
             many => {
                 let quoted: Vec<String> = many.iter().map(|p| format!("\"{p}\"")).collect();
-                Choice::Answer(quoted.join(" "), format!("{} files", many.len()))
+                let count = many.len().to_string();
+                let text = i18n::format(Key::TextFileCount, &[("count", &count)]);
+                Choice::Answer(quoted.join(" "), text)
             }
         },
     }
@@ -1026,16 +1030,16 @@ unsafe fn refresh() {
     let typing = s.windows.kind == Kind::Save;
     let now = choice_now(&s, &view);
 
-    let label = match s.windows.kind {
-        Kind::Open => "Open",
-        Kind::Save => "Save as",
-        Kind::Folder => "Folder",
-    };
+    let label = i18n::tr(match s.windows.kind {
+        Kind::Open => Key::LabelOpen,
+        Kind::Save => Key::LabelSaveAs,
+        Kind::Folder => Key::LabelFolder,
+    });
     if let Some(name) = &s.replacing {
         bar::set_look(Look {
-            label: "Replace".into(),
-            ok: "Replace".into(),
-            text: format!("{name} is already there. Replace it?"),
+            label: i18n::tr(Key::LabelReplace).into(),
+            ok: i18n::tr(Key::ButtonReplace).into(),
+            text: i18n::format(Key::ReplacePrompt, &[("name", name)]),
             ready: true,
             ..Default::default()
         });
@@ -1391,11 +1395,11 @@ fn schtasks(args: &[&str]) -> bool {
 /// a normal priority (4; a task gets a low one otherwise).
 fn task_xml(exe: &str, user: &str) -> String {
     let safe = |text: &str| text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
-    let (exe, user) = (safe(exe), safe(user));
+    let (exe, user, description) = (safe(exe), safe(user), safe(i18n::tr(Key::TaskDescription)));
     format!(
         r#"<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
-  <RegistrationInfo><Description>Uses Arke in place of the Windows Open and Save boxes. To switch it off, open arke-picker.exe.</Description></RegistrationInfo>
+  <RegistrationInfo><Description>{description}</Description></RegistrationInfo>
   <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>{user}</UserId></LogonTrigger></Triggers>
   <Principals><Principal id="Author"><UserId>{user}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
   <Settings>
@@ -1439,7 +1443,7 @@ unsafe fn set_startup(on: bool) -> bool {
 unsafe fn make_way(running: HWND) -> bool {
     let own = std::env::current_exe().ok().and_then(|exe| exe.to_str().map(str::to_lowercase));
     if own.is_some() && exe_of(process_of(running)).map(|exe| exe.to_lowercase()) == own {
-        if say("Arke is standing in for Open and Save boxes.\n\nSwitch that off?", MB_YESNO | MB_ICONQUESTION) == IDYES {
+        if say(i18n::tr(Key::MessageSwitchOff), MB_YESNO | MB_ICONQUESTION) == IDYES {
             set_startup(false);
             PostMessageW(running, WM_CLOSE, 0, 0);
         }
@@ -1450,7 +1454,7 @@ unsafe fn make_way(running: HWND) -> bool {
     let asked = Instant::now();
     while IsWindow(running) != 0 {
         if asked.elapsed() > Duration::from_secs(3) {
-            say("Another copy of Arke Picker is running and didn't close. Quit it, then open this again.", MB_ICONWARNING);
+            say(i18n::tr(Key::MessageSecondInstance), MB_ICONWARNING);
             return false;
         }
         std::thread::sleep(Duration::from_millis(20));
@@ -1545,9 +1549,9 @@ fn main() {
 
         if !signing_in {
             let text = if set_startup(true) {
-                "Arke now stands in for Open and Save boxes, and will do so by itself every time you sign in.\n\nTo switch it off, open this again."
+                i18n::tr(Key::MessageStarted)
             } else {
-                "Arke now stands in for Open and Save boxes, but Windows didn't let it start by itself when you sign in."
+                i18n::tr(Key::MessageStartedWithoutStartup)
             };
             // On a thread of its own, so that boxes are already taken care of while this is open.
             std::thread::spawn(move || say(text, MB_ICONINFORMATION));

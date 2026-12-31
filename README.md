@@ -87,6 +87,12 @@ To try it without a real app, `examples/testdlg.rs` opens a test box:
 cargo run --example testdlg -- save C:\Users\Public\Documents test.txt
 ```
 
+## Translations
+
+The interface follows Windows' preferred display language and falls back to English. UI strings live in `locales/en.json` and `locales/zh-CN.json`; blank translations use the English text. Keep placeholders such as `{name}` and `{count}` when translating.
+
+To preview a catalogue, set `ARKE_PICKER_LANG` to its locale tag (for example, `zh-CN`) before starting `arke-picker.exe`.
+
 ## License
 
 MIT

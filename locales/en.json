@@ -1,0 +1,23 @@
+{
+  "bar.cancel": "Cancel",
+  "bar.windows_box": "Windows box",
+  "label.open": "Open",
+  "label.save_as": "Save as",
+  "label.folder": "Folder",
+  "label.replace": "Replace",
+  "button.replace": "Replace",
+  "hint.open_folder": "Open or select a folder",
+  "hint.select_file": "Select a file",
+  "hint.select_one_file": "Select only one file",
+  "hint.select_files_only": "Select only files",
+  "text.file_count": "{count} files",
+  "replace.prompt": "{name} is already there. Replace it?",
+  "button.open": "Open",
+  "button.save": "Save",
+  "button.select_folder": "Select folder",
+  "message.switch_off": "Arke is standing in for Open and Save boxes.\n\nSwitch that off?",
+  "message.second_instance": "Another copy of Arke Picker is running and didn't close. Quit it, then open this again.",
+  "message.started": "Arke now stands in for Open and Save boxes, and will do so by itself every time you sign in.\n\nTo switch it off, open this again.",
+  "message.started_without_startup": "Arke now stands in for Open and Save boxes, but Windows didn't let it start by itself when you sign in.",
+  "task.description": "Uses Arke in place of the Windows Open and Save boxes. To switch it off, open arke-picker.exe."
+}

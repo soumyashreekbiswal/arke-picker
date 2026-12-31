@@ -1,0 +1,23 @@
+{
+  "bar.cancel": "",
+  "bar.windows_box": "",
+  "label.open": "",
+  "label.save_as": "",
+  "label.folder": "",
+  "label.replace": "",
+  "button.replace": "",
+  "hint.open_folder": "",
+  "hint.select_file": "",
+  "hint.select_one_file": "",
+  "hint.select_files_only": "",
+  "text.file_count": "",
+  "replace.prompt": "",
+  "button.open": "",
+  "button.save": "",
+  "button.select_folder": "",
+  "message.switch_off": "",
+  "message.second_instance": "",
+  "message.started": "",
+  "message.started_without_startup": "",
+  "task.description": ""
+}
