@@ -1,6 +1,6 @@
 [package]
 name = "arke-picker"
-version = "0.5.0"
+version = "0.5.2"
 edition = "2021"
 description = "Uses Arke in place of the Windows Open, Save and folder boxes"
 license = "MIT"
