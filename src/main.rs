@@ -90,8 +90,6 @@ struct Session {
     /// Arke's window and the tab opened in it for this.
     arke: HWND,
     tab: usize,
-    /// Arke was asked for a copy of the user's tab, as it had opened none of its own.
-    copied: bool,
     view: arke::View,
     picking_since: Option<Instant>,
     /// Arke's window is there, as opposed to minimised, and when it last was minimised.
@@ -326,7 +324,6 @@ unsafe fn consider(h: HWND) {
         follows: None,
         arke: null_mut(),
         tab: 0,
-        copied: false,
         view: arke::View::default(),
         picking_since: None,
         up: false,
@@ -631,11 +628,7 @@ unsafe fn tick() {
         KillTimer(MAIN.get(), TICK);
         return;
     };
-    // Minimising a window hides its box, and a moment before it counts as minimised. So until there
-    // is an answer, only a box that is gone has closed. After that there is no need to wait for it
-    // to go, which takes Windows another tenth of a second.
-    let closed = if s.phase == Phase::Closing { !s.windows.is_open() } else { IsWindow(s.windows.window) == 0 };
-    if closed {
+    if !s.windows.is_open() {
         return finish();
     }
     let waited = s.since.elapsed();
@@ -655,23 +648,8 @@ unsafe fn tick() {
         }
         Phase::Opening => {
             // Arke says yes before it opens the tab, but it was only asked if it showed another folder.
-            match arke::view(MAIN.get()).filter(|view| shows(view, &s.folder)) {
-                Some(view) if is_its_own(&view, &s) => start_picking(view),
-                // The folder was open already, and Arke went to the user's tab. Wherever the pick
-                // leads from here, that one is to stay as it is.
-                Some(view) if !s.copied && IsIconic(view.window as HWND) == 0 => {
-                    if arke::run(MAIN.get(), "duplicate_tab") {
-                        change(|s| (s.copied, s.since) = (true, Instant::now()));
-                    } else {
-                        start_picking(view);
-                    }
-                }
-                // Arke carries out nothing while it is minimised. Only once, as a second time would
-                // take a maximised window back to its smaller size.
-                Some(view) if !s.copied && !s.up => {
-                    ShowWindowAsync(view.window as HWND, SW_RESTORE);
-                    change(|s| s.up = true);
-                }
+            match arke::view(MAIN.get()) {
+                Some(view) if shows(&view, &s.folder) => start_picking(view),
                 _ if waited > s.patience => give_up(),
                 _ => {}
             }
@@ -739,7 +717,7 @@ unsafe fn start_arke(s: &Session, folder: String) {
     let patience = Duration::from_secs(if arke::is_running() { 4 } else { 10 });
     let last = s.follows.as_deref().filter(|last| now.as_ref().is_some_and(|v| is_only_addition(v, last) || is_borrowed(v, last)));
     let new_tab = last.is_none_or(|last| now.as_ref().is_some_and(|v| is_borrowed(v, last)));
-    // Then there is nothing to open, only a copy to make of the user's tab.
+    // Then there is nothing to open, and the user's own tab will do. It is left as it is afterwards.
     let there = now.as_ref().is_some_and(|v| shows(v, &folder) && IsWindowVisible(v.window as HWND) != 0);
     let (before, was_minimised, above) = match (last, &now) {
         (Some(last), _) => (last.before.clone(), last.was_minimised, last.above),
@@ -777,13 +755,7 @@ fn is_only_addition(now: &arke::View, s: &Session) -> bool {
     now.window == s.arke as usize && now.tab == s.tab && now.tabs == s.before.as_ref().map_or(0, |before| before.tabs) + 1
 }
 
-/// Whether Arke has a tab, or a window, that is only there for this pick.
-fn is_its_own(now: &arke::View, s: &Session) -> bool {
-    s.before.as_ref().is_none_or(|before| now.tabs > before.tabs)
-}
-
-/// Whether the folder was open in another tab of the user's already, and Arke went there. Only if it
-/// couldn't make a copy of that one.
+/// Whether the folder was open in another tab of the user's already, and Arke went there.
 fn is_borrowed(now: &arke::View, s: &Session) -> bool {
     let before = s.before.as_ref().filter(|before| before.tabs == now.tabs && before.tab != now.tab);
     before.is_some() && now.window == s.arke as usize && now.tab == s.tab
@@ -835,27 +807,12 @@ unsafe fn start_picking(view: arke::View) {
         set_esc_key(s.windows.kind == Kind::Save);
     }
     let_browser_down();
-    unlock_arke();
     bring_to_front(h);
     place_bar(h);
     if session().is_some_and(|s| s.windows.kind == Kind::Save) {
         // As in a Save box: type a name and press Enter.
         bring_to_front(bar::window());
         bar::focus_name();
-    }
-}
-
-/// Windows locks the window a box belongs to until the box closes. With "Open with" from Arke that
-/// is Arke's own, where the user is about to pick. Windows unlocks it once more at the end, which
-/// does no harm. It isn't locked again: if the box had just closed, Arke would stay locked for good.
-unsafe fn unlock_arke() {
-    let Some(s) = session() else { return };
-    let mut h = s.windows.owner;
-    while !h.is_null() && h != s.arke {
-        h = GetWindow(h, GW_OWNER);
-    }
-    if !h.is_null() {
-        EnableWindow(h, 1);
     }
 }
 
@@ -1687,15 +1644,15 @@ mod tests {
     #[test]
     fn a_tab_is_only_used_again_if_nothing_else_changed() {
         let view = |window, tabs, tab| arke::View { window, tabs, tab, ..Default::default() };
-        let pick = |before: Option<arke::View>| {
-            Session {
+        let only = |now: &arke::View, before: Option<arke::View>| {
+            let last = Session {
                 windows: WindowsBox::none(), program: 0, phase: Phase::Closing, since: Instant::now(), folder: String::new(), before,
-                was_minimised: false, above: null_mut(), follows: None, arke: 7 as HWND, tab: 2, copied: false, view: view(7, 3, 2),
+                was_minimised: false, above: null_mut(), follows: None, arke: 7 as HWND, tab: 2, view: view(7, 3, 2),
                 picking_since: None, up: true, went_down: None, in_bar: false, named_after: None, takes_many: Arc::default(), types: Vec::new(), file_type: 0,
                 ok: String::new(), questioned: false, replacing: None, replace: None, about_it: None, arriving: None, clicked: None, pressed: None, patience: Duration::ZERO,
-            }
+            };
+            is_only_addition(now, &last)
         };
-        let only = |now: &arke::View, before: Option<arke::View>| is_only_addition(now, &pick(before));
         assert!(only(&view(7, 3, 2), Some(view(7, 2, 0))));
         // Another tab opened, gone to another tab, another window, a tab closed.
         assert!(!only(&view(7, 4, 2), Some(view(7, 2, 0))));
@@ -1704,13 +1661,6 @@ mod tests {
         assert!(!only(&view(7, 2, 2), Some(view(7, 2, 0))));
         // Arke had no window before.
         assert!(!only(&view(7, 3, 2), None));
-
-        // A pick never starts in a tab of the user's: with no tab more than before, it needs a copy.
-        let own = |now: &arke::View, before: Option<arke::View>| is_its_own(now, &pick(before));
-        assert!(own(&view(7, 3, 2), Some(view(7, 2, 0))));
-        assert!(!own(&view(7, 2, 0), Some(view(7, 2, 0))));
-        assert!(!own(&view(7, 2, 1), Some(view(7, 2, 0))));
-        assert!(own(&view(7, 1, 0), None));
     }
 
     #[test]

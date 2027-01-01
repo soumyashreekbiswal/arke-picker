@@ -90,11 +90,9 @@ pub fn start(exe: &str, folder: &str) -> bool {
     std::process::Command::new(exe).args(["--api", &request]).stdin(none()).stdout(none()).stderr(none()).spawn().is_ok()
 }
 
-/// Runs one of Arke's own commands, which leaves its window where it is. False if it has no such
-/// command. It carries them out a moment later, and not before its window is up again if that is
-/// minimised.
-pub unsafe fn run(me: HWND, command: &str) -> bool {
-    ask(me, json!({"v": 1, "cmd": "run", "id": command})).is_some_and(|r| r["ok"] == true)
+/// Runs one of Arke's own commands, which leaves its window where it is.
+pub unsafe fn run(me: HWND, command: &str) {
+    ask(me, json!({"v": 1, "cmd": "run", "id": command}));
 }
 
 /// Arke's program file, if it is running (it stays in the background with no window open).
