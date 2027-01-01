@@ -49,8 +49,9 @@ impl WindowsBox {
         Some(Self { window: h, kind, owner: GetWindow(h, GW_OWNER), name })
     }
 
+    /// Windows also takes the box off the screen while the window it belongs to is minimised.
     pub unsafe fn is_open(&self) -> bool {
-        IsWindow(self.window) != 0 && IsWindowVisible(self.window) != 0
+        IsWindow(self.window) != 0 && (IsWindowVisible(self.window) != 0 || IsIconic(self.owner) != 0)
     }
 
     /// Makes the box invisible and lets clicks through. False if Windows doesn't allow it, which
