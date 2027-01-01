@@ -537,20 +537,47 @@ fn name_goes_first(s: &Session) -> bool {
 /// The folder an address bar means when it shows only a name, such as "Address: Documents".
 /// Downloads for any other name.
 unsafe fn known_folder(address: &str) -> Option<String> {
-    let folders = [FOLDERID_Documents, FOLDERID_Downloads, FOLDERID_Desktop, FOLDERID_Pictures, FOLDERID_Music, FOLDERID_Videos];
-    let paths = folders.iter().filter_map(|id| {
-        let mut text = null_mut();
-        let found = SHGetKnownFolderPath(id, 0, null_mut(), &mut text) == 0;
-        let path = found.then(|| {
-            let len = (0..).take_while(|&i| *text.add(i) != 0).count();
-            String::from_utf16_lossy(std::slice::from_raw_parts(text, len))
-        });
-        windows_sys::Win32::System::Com::CoTaskMemFree(text as *const c_void);
-        path
+    named_folder(address).or_else(|| path_of(&FOLDERID_Downloads))
+}
+
+/// The same, but nothing for any other name. Windows shows the user's own folders this way, and in
+/// its own language: a folder called Documents can be "地址: 文档".
+unsafe fn named_folder(address: &str) -> Option<String> {
+    let folders = [FOLDERID_Documents, FOLDERID_Downloads, FOLDERID_Desktop, FOLDERID_Pictures, FOLDERID_Music, FOLDERID_Videos, FOLDERID_Profile];
+    let paths = folders.iter().filter_map(|id| path_of(id));
+    paths.into_iter().find(|path| shows_name(address, &file_name(path)) || shows_name(address, &windows_name(path)))
+}
+
+fn shows_name(address: &str, name: &str) -> bool {
+    !name.is_empty() && address.ends_with(&format!(" {name}"))
+}
+
+unsafe fn path_of(known: &windows_sys::core::GUID) -> Option<String> {
+    let mut text = null_mut();
+    let found = SHGetKnownFolderPath(known, 0, null_mut(), &mut text) == 0;
+    let path = found.then(|| {
+        let len = (0..).take_while(|&i| *text.add(i) != 0).count();
+        String::from_utf16_lossy(std::slice::from_raw_parts(text, len))
     });
-    let paths: Vec<String> = paths.collect();
-    let named = paths.iter().find(|p| p.rsplit('\\').next().is_some_and(|name| address.ends_with(&format!(" {name}"))));
-    named.or(paths.get(1)).cloned()
+    windows_sys::Win32::System::Com::CoTaskMemFree(text as *const c_void);
+    path
+}
+
+/// What Windows calls a folder. Empty if it can't say.
+unsafe fn windows_name(path: &str) -> String {
+    let mut info: SHFILEINFOW = std::mem::zeroed();
+    SHGetFileInfoW(wide(path).as_ptr(), 0, &mut info, size_of::<SHFILEINFOW>() as u32, SHGFI_DISPLAYNAME);
+    let name = info.szDisplayName;
+    String::from_utf16_lossy(name.split(|&c| c == 0).next().unwrap_or_default())
+}
+
+/// Whether a folder box has got to the folder it was sent to.
+unsafe fn has_arrived(address: &str, folder: &str, waited: Duration) -> bool {
+    match windows_box::path_in(address) {
+        Some(path) => same_folder(&path, folder),
+        // The bar can show a name before the folder has loaded, too.
+        None => waited > Duration::from_millis(400) && named_folder(address).is_some_and(|named| same_folder(&named, folder)),
+    }
 }
 
 fn same_folder(a: &str, b: &str) -> bool {
@@ -645,7 +672,7 @@ unsafe fn tick() {
         Phase::Closing => {
             if let Some(folder) = &s.arriving {
                 let address = s.windows.address();
-                if address.as_deref().and_then(windows_box::path_in).is_some_and(|f| same_folder(&f, folder)) {
+                if address.is_some_and(|address| has_arrived(&address, folder, waited)) {
                     change(|s| s.arriving = None);
                     s.windows.accept("");
                     return;
@@ -1694,6 +1721,25 @@ mod tests {
         assert_eq!(existing(&format!("\"{there}\""), Some(&text)), None);
         assert_eq!(existing(&format!("\"{there}.txt\""), Some(&text)).as_deref(), Some("b.txt"));
         std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn knows_the_users_own_folders_by_name() {
+        unsafe {
+            let documents = path_of(&FOLDERID_Documents).unwrap();
+            for name in [file_name(&documents), windows_name(&documents)] {
+                assert_eq!(named_folder(&format!("Address: {name}")).as_ref(), Some(&documents));
+                assert_eq!(named_folder(&format!("地址: {name}")).as_ref(), Some(&documents));
+            }
+            assert_eq!(named_folder("Address: This PC"), None);
+            let long = Duration::from_secs(1);
+            let shown = format!("Address: {}", windows_name(&documents));
+            assert!(has_arrived(&shown, &documents, long));
+            assert!(!has_arrived(&shown, &documents, Duration::ZERO));
+            assert!(!has_arrived(&shown, r"D:\other\Documents", long));
+            assert!(has_arrived(r"Address: D:\other\Documents", r"D:\other\Documents", Duration::ZERO));
+            assert!(!has_arrived(r"Address: D:\other\Documents", &documents, long));
+        }
     }
 
     #[test]

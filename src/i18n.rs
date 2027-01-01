@@ -87,10 +87,12 @@ impl Key {
 struct Locale {
     tag: &'static str,
     source: &'static str,
+    font: &'static str,
 }
 
-const TRANSLATIONS: &[Locale] = &[Locale { tag: "zh-CN", source: CHINESE_SIMPLIFIED }];
+const TRANSLATIONS: &[Locale] = &[Locale { tag: "zh-CN", source: CHINESE_SIMPLIFIED, font: "Microsoft YaHei UI" }];
 
+static LOCALE: OnceLock<Option<&'static Locale>> = OnceLock::new();
 static CATALOG: OnceLock<Catalog> = OnceLock::new();
 
 pub fn tr(key: Key) -> &'static str {
@@ -101,12 +103,22 @@ pub fn format(key: Key, values: &[(&str, &str)]) -> String {
     interpolate(tr(key), values)
 }
 
-fn catalog() -> &'static Catalog {
-    CATALOG.get_or_init(|| {
+/// The bar's font. Where Windows wasn't installed in Chinese, the usual one borrows some Chinese
+/// characters from Japanese fonts, and the others from another.
+pub fn font() -> &'static str {
+    locale().map_or("Segoe UI Variable Text", |locale| locale.font)
+}
+
+/// None for English.
+fn locale() -> Option<&'static Locale> {
+    *LOCALE.get_or_init(|| {
         let tag = configured_tag();
-        let source = TRANSLATIONS.iter().find(|locale| locale.tag == tag).map(|locale| locale.source);
-        Catalog::new(source)
+        TRANSLATIONS.iter().find(|locale| locale.tag == tag)
     })
+}
+
+fn catalog() -> &'static Catalog {
+    CATALOG.get_or_init(|| Catalog::new(locale().map(|locale| locale.source)))
 }
 
 fn configured_tag() -> &'static str {

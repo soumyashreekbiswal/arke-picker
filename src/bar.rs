@@ -150,7 +150,7 @@ pub unsafe fn create(main: HWND) {
 /// Picks up theme changes and the screen's scale.
 unsafe fn refresh_style(dpi: u32) {
     let colours = colours();
-    let font = CreateFontW(-(14 * dpi as i32 / 96), 0, 0, 0, 400, 0, 0, 0, DEFAULT_CHARSET as u32, 0, 0, CLEARTYPE_QUALITY as u32, 0, wide("Segoe UI Variable Text").as_ptr());
+    let font = CreateFontW(-(14 * dpi as i32 / 96), 0, 0, 0, 400, 0, 0, 0, DEFAULT_CHARSET as u32, 0, 0, CLEARTYPE_QUALITY as u32, 0, wide(i18n::font()).as_ptr());
     let brush = CreateSolidBrush(gdi(colours.field));
     let Some((window, edit, old_font, old_brush)) = with(|ui| {
         let old = (ui.window, ui.edit, ui.font, ui.field_brush);
