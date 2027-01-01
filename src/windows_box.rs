@@ -5,7 +5,7 @@
 
 use crate::{i18n::{self, Key}, win::*};
 use std::ptr::null_mut;
-use windows_sys::Win32::{Foundation::*, UI::WindowsAndMessaging::*};
+use windows_sys::Win32::{Foundation::*, Graphics::Gdi::*, UI::WindowsAndMessaging::*};
 
 const OPEN_NAME: i32 = 1148;
 const OPEN_TYPES: i32 = 1136;
@@ -49,8 +49,9 @@ impl WindowsBox {
         Some(Self { window: h, kind, owner: GetWindow(h, GW_OWNER), name })
     }
 
+    /// Windows also takes the box off the screen while the window it belongs to is minimised.
     pub unsafe fn is_open(&self) -> bool {
-        IsWindow(self.window) != 0 && IsWindowVisible(self.window) != 0
+        IsWindow(self.window) != 0 && (IsWindowVisible(self.window) != 0 || IsIconic(self.owner) != 0)
     }
 
     /// Makes the box invisible and lets clicks through. False if Windows doesn't allow it, which
@@ -61,14 +62,6 @@ impl WindowsBox {
 
     pub unsafe fn show(&self) {
         make_visible(self.window);
-    }
-
-    unsafe fn is_hidden(&self) -> bool {
-        let (mut alpha, mut flags) = (255, 0);
-        GetWindowLongPtrW(self.window, GWL_EXSTYLE) & WS_EX_LAYERED as isize != 0
-            && GetLayeredWindowAttributes(self.window, null_mut(), &mut alpha, &mut flags) != 0
-            && flags & LWA_ALPHA != 0
-            && alpha == 0
     }
 
     /// The folder it starts in, once its address bar shows one.
@@ -180,17 +173,63 @@ unsafe fn tell_of(list: HWND, events: &[u32]) {
     }
 }
 
-/// Draws a window fully transparent.
+/// Draws a window fully transparent, and leaves it nothing to draw should a program undo that:
+/// Claude's desktop app takes WS_EX_LAYERED off its box again a third of a second after opening it.
+/// Without an area the window itself draws nothing, but Windows would still draw its frame.
 pub unsafe fn make_invisible(h: HWND) -> bool {
     let style = GetWindowLongPtrW(h, GWL_EXSTYLE);
     SetWindowLongPtrW(h, GWL_EXSTYLE, style | (WS_EX_LAYERED | WS_EX_TRANSPARENT) as isize);
-    SetLayeredWindowAttributes(h, 0, 0, LWA_ALPHA) != 0
+    if SetLayeredWindowAttributes(h, 0, 0, LWA_ALPHA) == 0 {
+        return false;
+    }
+    take_frame_off(h);
+    let nothing = CreateRectRgn(0, 0, 0, 0);
+    if SetWindowRgn(h, nothing, 0) == 0 {
+        DeleteObject(nothing);
+    }
+    true
 }
 
 pub unsafe fn make_visible(h: HWND) {
+    put_frame_back(h);
+    SetWindowRgn(h, null_mut(), 1);
     SetLayeredWindowAttributes(h, 0, 255, LWA_ALPHA);
     let style = GetWindowLongPtrW(h, GWL_EXSTYLE);
     SetWindowLongPtrW(h, GWL_EXSTYLE, style & !((WS_EX_LAYERED | WS_EX_TRANSPARENT) as isize));
+}
+
+const FRAME: isize = (WS_CAPTION | WS_THICKFRAME) as isize;
+
+/// What is taken off is kept with the window itself, so that `recover` can put it back as well.
+unsafe fn take_frame_off(h: HWND) {
+    let style = GetWindowLongPtrW(h, GWL_STYLE);
+    if style & FRAME != 0 {
+        // A program can have put part of it on again since the last time.
+        let before = GetPropW(h, wide("ArkePickerFrame").as_ptr()) as isize;
+        SetPropW(h, wide("ArkePickerFrame").as_ptr(), (before | style & FRAME) as HANDLE);
+        set_frame(h, style & !FRAME);
+    }
+}
+
+unsafe fn put_frame_back(h: HWND) {
+    let frame = RemovePropW(h, wide("ArkePickerFrame").as_ptr()) as isize;
+    if frame != 0 {
+        set_frame(h, GetWindowLongPtrW(h, GWL_STYLE) | frame);
+    }
+}
+
+unsafe fn set_frame(h: HWND, style: isize) {
+    SetWindowLongPtrW(h, GWL_STYLE, style);
+    SetWindowPos(h, null_mut(), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+}
+
+unsafe fn is_invisible(h: HWND) -> bool {
+    let (mut alpha, mut flags, mut area) = (255, 0, std::mem::zeroed());
+    let transparent = GetWindowLongPtrW(h, GWL_EXSTYLE) & WS_EX_LAYERED as isize != 0
+        && GetLayeredWindowAttributes(h, null_mut(), &mut alpha, &mut flags) != 0
+        && flags & LWA_ALPHA != 0
+        && alpha == 0;
+    transparent || GetWindowRgnBox(h, &mut area) == NULLREGION
 }
 
 const BARELY: u8 = 254;
@@ -229,7 +268,7 @@ pub unsafe fn recover() {
     let class = wide("#32770");
     let mut h = FindWindowExW(null_mut(), null_mut(), class.as_ptr(), std::ptr::null());
     while !h.is_null() {
-        if let Some(found) = WindowsBox::recognise(h).filter(|b| b.is_hidden()) {
+        if let Some(found) = WindowsBox::recognise(h).filter(|b| is_invisible(b.window)) {
             found.show();
         }
         h = FindWindowExW(null_mut(), h, class.as_ptr(), std::ptr::null());
