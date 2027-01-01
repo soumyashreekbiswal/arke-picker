@@ -1,0 +1,23 @@
+{
+  "bar.cancel": "取消",
+  "bar.windows_box": "Windows 对话框",
+  "label.open": "打开",
+  "label.save_as": "另存为",
+  "label.folder": "文件夹",
+  "label.replace": "替换",
+  "button.replace": "替换",
+  "hint.open_folder": "打开或选择文件夹",
+  "hint.select_file": "选择文件",
+  "hint.select_one_file": "只能选择一个文件",
+  "hint.select_files_only": "只能选择文件",
+  "text.file_count": "{count} 个文件",
+  "replace.prompt": "“{name}”已存在。要替换吗？",
+  "button.open": "打开",
+  "button.save": "保存",
+  "button.select_folder": "选择文件夹",
+  "message.switch_off": "Arke 正在代替打开和保存对话框。\n\n要关闭吗？",
+  "message.second_instance": "另一个 Arke Picker 正在运行且未能关闭。请先退出它，然后重新打开本程序。",
+  "message.started": "Arke 现在会代替打开和保存对话框，并且每次登录时都会自动启用。\n\n要关闭此功能，请再次打开本程序。",
+  "message.started_without_startup": "Arke 现在会代替打开和保存对话框，但 Windows 未能让它在登录时自动启动。",
+  "task.description": "使用 Arke 替代 Windows 的打开和保存对话框。要关闭此功能，请打开 arke-picker.exe。"
+}

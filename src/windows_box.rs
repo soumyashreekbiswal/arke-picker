@@ -3,7 +3,7 @@
 //! The box stays open and working the whole time; it is only drawn fully transparent. The program
 //! that opened it gets its answer from Windows as usual, and nothing is loaded into it.
 
-use crate::win::*;
+use crate::{i18n::{self, Key}, win::*};
 use std::ptr::null_mut;
 use windows_sys::Win32::{Foundation::*, UI::WindowsAndMessaging::*};
 
@@ -97,11 +97,11 @@ impl WindowsBox {
         if !text.is_empty() {
             return text;
         }
-        match self.kind {
-            Kind::Open => "Open",
-            Kind::Save => "Save",
-            Kind::Folder => "Select folder",
-        }
+        i18n::tr(match self.kind {
+            Kind::Open => Key::ButtonOpen,
+            Kind::Save => Key::ButtonSave,
+            Kind::Folder => Key::ButtonSelectFolder,
+        })
         .into()
     }
 

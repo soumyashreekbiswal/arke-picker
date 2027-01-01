@@ -1,7 +1,7 @@
 //! The strip at the bottom of Arke while a file is being picked: name, file type and buttons,
 //! in Arke's own colours.
 
-use crate::win::wide;
+use crate::{i18n::{self, Key}, win::wide};
 use std::{
     cell::RefCell,
     ffi::c_void,
@@ -308,9 +308,9 @@ unsafe fn layout() -> Layout {
         right -= width + px(8);
     };
     add(Button::Ok, (text_width(dc, &look.ok) + px(36)).max(px(88)));
-    add(Button::Cancel, text_width(dc, "Cancel") + px(32));
+    add(Button::Cancel, text_width(dc, i18n::tr(Key::BarCancel)) + px(32));
     if area.right > px(620) {
-        add(Button::Windows, text_width(dc, WINDOWS_TEXT) + px(24));
+        add(Button::Windows, text_width(dc, i18n::tr(Key::BarWindowsBox)) + px(24));
     }
     if !look.file_type.is_empty() {
         add(Button::Types, (text_width(dc, &look.file_type) + px(44)).min(px(210)));
@@ -321,8 +321,6 @@ unsafe fn layout() -> Layout {
     let field = RECT { left: label.right + px(12), top, right, bottom };
     Layout { label, field, buttons }
 }
-
-const WINDOWS_TEXT: &str = "Windows box";
 
 unsafe fn place_edit() {
     let Some((edit, typing, dpi)) = with(|ui| (ui.edit, ui.look.typing, ui.dpi.max(96))) else { return };
@@ -413,8 +411,8 @@ unsafe fn paint(window: HWND) {
     for (button, r) in &layout.buttons {
         match button {
             Button::Ok => draw_text(dc, &look.ok, *r, if look.ready { c.on_accent } else { c.dim }, DT_CENTER),
-            Button::Cancel => draw_text(dc, "Cancel", *r, c.ink, DT_CENTER),
-            Button::Windows => draw_text(dc, WINDOWS_TEXT, *r, c.dim, DT_CENTER),
+            Button::Cancel => draw_text(dc, i18n::tr(Key::BarCancel), *r, c.ink, DT_CENTER),
+            Button::Windows => draw_text(dc, i18n::tr(Key::BarWindowsBox), *r, c.dim, DT_CENTER),
             Button::Types => {
                 draw_text(dc, &look.file_type, RECT { left: r.left + px(12), right: r.right - px(28), ..*r }, c.ink, DT_LEFT);
                 draw_text(dc, "\u{25BE}", RECT { left: r.right - px(28), ..*r }, c.dim, DT_CENTER);
