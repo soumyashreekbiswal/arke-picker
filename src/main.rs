@@ -81,6 +81,9 @@ struct Session {
     program: u32,
     phase: Phase,
     since: Instant,
+    /// What the address bar says while that is no folder's path, since when, and the user's own folder
+    /// it names.
+    named: Option<(String, Instant, Option<String>)>,
     folder: String,
     /// Arke as it was before, to put it back afterwards. None: it had no window open.
     before: Option<arke::View>,
@@ -321,6 +324,7 @@ unsafe fn consider(h: HWND) {
         program: program_of(h),
         phase: Phase::Reading,
         since: Instant::now(),
+        named: None,
         folder: String::new(),
         before: None,
         was_minimised: false,
@@ -539,14 +543,18 @@ fn name_goes_first(s: &Session) -> bool {
 
 // ---------------------------------------------------------------- one pick, step by step
 
-/// The folder an address bar means when it shows only a name, such as "Address: Documents".
-/// Downloads for any other name.
-unsafe fn known_folder(address: &str) -> Option<String> {
-    named_folder(address).or_else(|| path_of(&FOLDERID_Downloads))
+/// The folder a box starts in when its address bar shows no path that exists. Windows can show the
+/// user's own folders by name only, and the bar stays empty until the box knows where it is, so such
+/// a name only has to hold for a moment. With anything else, a path may still follow.
+unsafe fn folder_by_name(address: &str, named: Option<String>, steady: Duration, waited: Duration) -> Option<String> {
+    if waited > Duration::from_millis(400) {
+        return named.or_else(|| path_of(&FOLDERID_Downloads));
+    }
+    named.filter(|_| steady >= Duration::from_millis(45) && windows_box::path_in(address).is_none())
 }
 
-/// The same, but nothing for any other name. Windows shows the user's own folders this way, and in
-/// its own language: a folder called Documents can be "地址: 文档".
+/// The folder an address bar means when it shows only a name, such as "Address: Documents". Windows
+/// shows the user's own folders this way, and in its own language: a folder called Documents can be "地址: 文档".
 unsafe fn named_folder(address: &str) -> Option<String> {
     let folders = [FOLDERID_Documents, FOLDERID_Downloads, FOLDERID_Desktop, FOLDERID_Pictures, FOLDERID_Music, FOLDERID_Videos, FOLDERID_Profile];
     let paths = folders.iter().filter_map(|id| path_of(id));
@@ -647,8 +655,16 @@ unsafe fn tick() {
         Phase::Reading => {
             let address = s.windows.address();
             let folder = address.as_deref().and_then(windows_box::path_in).filter(|p| Path::new(p).is_dir());
-            // A moment's grace, as the bar shows only a name until the folder has loaded.
-            let folder = folder.or_else(|| address.filter(|_| waited > Duration::from_millis(400)).and_then(|a| known_folder(&a)));
+            let folder = folder.or_else(|| {
+                let address = address?;
+                let (_, since, named) = s.named.clone().filter(|(seen, ..)| *seen == address).unwrap_or_else(|| {
+                    // Looked up only once, as Windows takes a moment to say what it calls them all.
+                    let new = (address.clone(), Instant::now(), named_folder(&address));
+                    change(|s| s.named = Some(new.clone()));
+                    new
+                });
+                folder_by_name(&address, named, since.elapsed(), waited)
+            });
             match folder {
                 Some(folder) => start_arke(&s, folder),
                 None if waited > Duration::from_secs(2) => give_up(),
@@ -738,7 +754,8 @@ unsafe fn tick() {
 unsafe fn start_arke(s: &Session, folder: String) {
     let now = arke::view(MAIN.get());
     // Just after signing in, Arke may have to start first, while the PC is busy with everything else.
-    let patience = Duration::from_secs(if arke::is_running() { 4 } else { 10 });
+    let (exe, is_running) = arke::exe();
+    let patience = Duration::from_secs(if is_running { 4 } else { 10 });
     let last = s.follows.as_deref().filter(|last| now.as_ref().is_some_and(|v| is_only_addition(v, last) || is_borrowed(v, last)));
     let new_tab = last.is_none_or(|last| now.as_ref().is_some_and(|v| is_borrowed(v, last)));
     // Then there is nothing to open, only a copy to make of the user's tab.
@@ -751,7 +768,7 @@ unsafe fn start_arke(s: &Session, folder: String) {
     if let Some(v) = &now {
         keep_page_alive(s, v.window as HWND);
     }
-    let asked = there || match (&now, arke::exe()) {
+    let asked = there || match (&now, exe) {
         (Some(_), _) => arke::open(MAIN.get(), &folder, new_tab),
         (None, Some(exe)) => {
             keep_browser_up(s);
@@ -1722,7 +1739,7 @@ mod tests {
         let view = |window, tabs, tab| arke::View { window, tabs, tab, ..Default::default() };
         let pick = |before: Option<arke::View>| {
             Session {
-                windows: WindowsBox::none(), program: 0, phase: Phase::Closing, since: Instant::now(), folder: String::new(), before,
+                windows: WindowsBox::none(), program: 0, phase: Phase::Closing, since: Instant::now(), named: None, folder: String::new(), before,
                 was_minimised: false, above: null_mut(), follows: None, arke: 7 as HWND, tab: 2, copied: false, view: view(7, 3, 2),
                 picking_since: None, up: true, went_down: None, in_bar: false, named_after: None, takes_many: Arc::default(), types: Vec::new(), file_type: 0,
                 ok: String::new(), questioned: false, replacing: None, replace: None, about_it: None, arriving: None, clicked: None, pressed: None, patience: Duration::ZERO,
@@ -1787,7 +1804,7 @@ mod tests {
         assert_eq!(path(r#""E:\b.conf""#), r#""E:\b.conf""#);
         assert_eq!(path("100% (final) 5%.txt"), r"D:\a\100% (final) 5%.txt");
         assert_eq!(path(r"%SystemRoot%\b.txt"), format!(r"{}\b.txt", std::env::var("SystemRoot").unwrap()));
-        assert_eq!(path("æ—¥æœ¬èªž.txt"), r"D:\a\æ—¥æœ¬èªž.txt");
+        assert_eq!(path("日本語.txt"), r"D:\a\日本語.txt");
         for typed in ["", " ", "a?.txt", "*.txt", "a:b.txt", "a|b", "a<b", r#""""#, r#"say "hi".txt"#] {
             assert_eq!(path(typed), "impossible", "{typed}");
         }
@@ -1822,6 +1839,23 @@ mod tests {
             assert!(!has_arrived(&shown, r"D:\other\Documents", long));
             assert!(has_arrived(r"Address: D:\other\Documents", r"D:\other\Documents", Duration::ZERO));
             assert!(!has_arrived(r"Address: D:\other\Documents", &documents, long));
+        }
+    }
+
+    #[test]
+    fn waits_only_for_names_it_does_not_know() {
+        unsafe {
+            let (none, moment, long) = (Duration::ZERO, Duration::from_millis(60), Duration::from_secs(1));
+            let (documents, downloads) = (path_of(&FOLDERID_Documents), path_of(&FOLDERID_Downloads));
+            let shown = format!("Address: {}", windows_name(documents.as_ref().unwrap()));
+            let by_name = |address: &str, steady, waited| folder_by_name(address, named_folder(address), steady, waited);
+            assert_eq!(by_name(&shown, none, none), None);
+            assert_eq!(by_name(&shown, moment, none), documents);
+            assert_eq!(by_name("Address: This PC", moment, moment), None);
+            assert_eq!(by_name("Address: This PC", moment, long), downloads);
+            // A path that can't be reached yet, which only ends in such a name.
+            let away = format!(r"Address: Q:\not there\My {}", windows_name(documents.as_ref().unwrap()));
+            assert_eq!(by_name(&away, moment, moment), None);
         }
     }
 

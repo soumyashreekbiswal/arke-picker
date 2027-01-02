@@ -392,13 +392,13 @@ unsafe fn paint(window: HWND) {
     round_rect(graphics, &layout.field, radius, c.field, Some(c.edge));
     for (button, r) in &layout.buttons {
         let lit = hover == Some(*button) && (down.is_none() || down == Some(*button));
-        let (fill, edge) = match button {
-            Button::Ok if look.ready => (mix(c.accent, c.ink, if lit { 12 } else { 0 }), None),
-            Button::Ok => (mix(c.button, c.bar, 40), None),
-            Button::Windows => (if lit { c.button } else { c.bar }, None),
-            _ => (if lit { c.hover } else { c.button }, None),
+        let fill = match button {
+            Button::Ok if look.ready => mix(c.accent, c.ink, if lit { 12 } else { 0 }),
+            Button::Ok => mix(c.button, c.bar, 40),
+            Button::Windows => if lit { c.button } else { c.bar },
+            _ => if lit { c.hover } else { c.button },
         };
-        round_rect(graphics, r, radius, fill, edge);
+        round_rect(graphics, r, radius, fill, None);
     }
     GdipDeleteGraphics(graphics);
 
@@ -563,7 +563,7 @@ mod tests {
         assert_eq!(start("my holiday photo"), 11);
         assert_eq!(start("my holiday "), 3);
         assert_eq!(start("report_v2.jpeg"), 10);
-        assert_eq!(start("RÃ©sumÃ©"), 0);
+        assert_eq!(start("Résumé"), 0);
         assert_eq!(start("..."), 0);
         assert_eq!(start(""), 0);
         // Only what is before the caret.

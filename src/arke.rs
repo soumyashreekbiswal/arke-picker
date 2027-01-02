@@ -120,16 +120,15 @@ unsafe fn running_exe() -> Option<String> {
     found
 }
 
-pub unsafe fn is_running() -> bool {
-    running_exe().is_some()
-}
-
-/// The Arke to use: the running one, or else the one this program is kept next to.
-pub unsafe fn exe() -> Option<String> {
-    running_exe().or_else(|| {
+/// The Arke to use, and whether it is running. If not, it is the one this program is kept next to.
+pub unsafe fn exe() -> (Option<String>, bool) {
+    let running = running_exe();
+    let is_running = running.is_some();
+    let exe = running.or_else(|| {
         let beside = std::env::current_exe().ok()?.with_file_name("arke.exe");
         beside.is_file().then(|| beside.to_str().map(str::to_string))?
-    })
+    });
+    (exe, is_running)
 }
 
 /// A menu, tooltip or other popup of Arke's is on screen.
